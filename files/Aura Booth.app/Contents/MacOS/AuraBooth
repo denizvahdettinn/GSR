@@ -1,0 +1,18 @@
+#!/bin/zsh
+if ! pgrep -x mediamtx >/dev/null 2>&1; then
+  nohup /Users/kaptan/.local/bin/mediamtx /Users/kaptan/.local/bin/mediamtx.yml >/tmp/mediamtx.log 2>&1 &
+fi
+
+pkill -f "aura-booth/backend/main.py" >/dev/null 2>&1 || true
+sleep 0.6
+
+nohup /Users/kaptan/Documents/files/aura-booth/.venv/bin/python /Users/kaptan/Documents/files/aura-booth/backend/main.py >/tmp/aura-booth.log 2>&1 &
+
+for i in {1..20}; do
+  if curl -s -o /dev/null http://localhost:8000/; then
+    break
+  fi
+  sleep 0.5
+done
+
+open http://localhost:8000

@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aura Booth</title>
+<style>
+  :root { --bg:#08080b; --glass:rgba(20,20,26,.55); --line:rgba(255,255,255,.12); --txt:#f2f2f5; --dim:#9a9aa6; --ok:#4ade80; --warn:#fbbf24; --bad:#f87171; }
+  * { box-sizing:border-box; margin:0; }
+  html,body { height:100%; background:var(--bg); color:var(--txt); font:14px/1.4 -apple-system,"Segoe UI",Inter,system-ui,sans-serif; overflow:hidden; }
+  #stage { position:fixed; inset:0; }
+  #video { width:100%; height:100%; object-fit:cover; display:block; background:#000; filter:saturate(.65) contrast(.85) brightness(.8); }
+  #aura { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  #grain { position:absolute; inset:0; pointer-events:none; opacity:.25; mix-blend-mode:overlay; background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
+  #guide { position:absolute; top:0; bottom:0; left:50%; height:100%; aspect-ratio:3/4; transform:translateX(-50%); box-shadow:0 0 0 100vmax rgba(0,0,0,.38); border:1px dashed rgba(255,255,255,.35); pointer-events:none; }
+  .glass { background:var(--glass); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); border:1px solid var(--line); border-radius:14px; }
+  header { position:fixed; top:16px; left:16px; right:16px; display:flex; justify-content:space-between; gap:12px; z-index:5; }
+  .pill { display:flex; align-items:center; gap:8px; padding:9px 14px; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--bad); box-shadow:0 0 10px currentColor; color:var(--bad); }
+  .dot.ok { background:var(--ok); color:var(--ok); } .dot.warn { background:var(--warn); color:var(--warn); }
+  select, button { font:inherit; color:var(--txt); }
+  select { background:transparent; border:0; outline:0; padding:9px 12px; cursor:pointer; }
+  select option { background:#18181f; }
+  #panel { position:fixed; left:16px; bottom:110px; width:240px; padding:14px; z-index:5; display:flex; flex-direction:column; gap:10px; }
+  #meter { height:6px; border-radius:4px; background:rgba(255,255,255,.12); overflow:hidden; }
+  #meterFill { height:100%; width:50%; background:#fff; transition:width .1s linear; }
+  .row { display:flex; justify-content:space-between; align-items:center; color:var(--dim); font-size:12px; }
+  .row b { color:var(--txt); font-weight:600; font-variant-numeric:tabular-nums; }
+  input[type=range] { width:100%; accent-color:#fff; }
+  label.sw { display:flex; gap:8px; align-items:center; cursor:pointer; }
+  footer { position:fixed; bottom:20px; left:0; right:0; display:flex; justify-content:center; gap:12px; z-index:5; }
+  .btn { padding:13px 24px; border-radius:999px; border:1px solid var(--line); background:var(--glass); backdrop-filter:blur(18px); cursor:pointer; transition:.15s; position:relative; overflow:hidden; }
+  .btn:hover { background:rgba(255,255,255,.14); }
+  .btn.primary { background:#fff; color:#000; font-weight:600; }
+  .btn.primary:hover { background:#e8e8ee; }
+  .btn:disabled { opacity:.5; cursor:default; }
+  #calbar { position:absolute; left:0; bottom:0; height:3px; width:0; background:var(--ok); }
+  #gallery { position:fixed; right:16px; top:76px; bottom:110px; width:96px; display:flex; flex-direction:column; gap:8px; overflow-y:auto; z-index:5; scrollbar-width:none; }
+  #gallery img { width:96px; height:96px; object-fit:cover; border-radius:12px; border:1px solid var(--line); cursor:pointer; flex:none; }
+  #count { position:fixed; inset:0; display:none; align-items:center; justify-content:center; font-size:22vmin; font-weight:200; z-index:8; text-shadow:0 0 60px rgba(0,0,0,.6); pointer-events:none; }
+  #flash { position:fixed; inset:0; background:#fff; opacity:0; pointer-events:none; z-index:9; transition:opacity .5s; }
+  #lightbox { position:fixed; inset:0; background:rgba(0,0,0,.9); display:none; align-items:center; justify-content:center; z-index:10; cursor:zoom-out; }
+  #lightbox img { max-width:94vw; max-height:94vh; border-radius:8px; }
+  #toast { position:fixed; top:70px; left:50%; transform:translateX(-50%); padding:8px 16px; z-index:11; display:none; }
+  @media (max-width:640px){ #panel{ width:200px; bottom:100px } #gallery{ width:64px } #gallery img{ width:64px; height:64px } }
+</style>
+</head>
+<body>
+<div id="stage"><img id="video" alt=""><canvas id="aura"></canvas><div id="grain"></div><div id="guide"></div></div>
+
+<header>
+  <div class="glass pill"><span class="dot" id="dot"></span><span id="status">Bağlanıyor…</span></div>
+  <div class="glass"><select id="camSel" title="Kamera"></select></div>
+</header>
+
+<section id="panel" class="glass">
+  <div class="row"><span>GSR (0–1)</span><b id="normTxt">0.50</b></div>
+  <div id="meter"><div id="meterFill"></div></div>
+  <div class="row"><span>Ham / Filtreli</span><b id="rawTxt">–</b></div>
+  <div class="row"><span>Baz değer</span><b id="baseTxt">–</b></div>
+  <hr style="border:0;border-top:1px solid var(--line)">
+  <label class="sw"><input type="checkbox" id="simChk"> Simülasyon modu</label>
+  <input type="range" id="simSlider" min="0" max="1" step="0.01" value="0.5" disabled>
+  <div class="row" style="font-size:11px">Klavye: ↑ ↓ ayarla · S aç/kapat · Boşluk çek</div>
+</section>
+
+<aside id="gallery"></aside>
+
+<footer>
+  <button class="btn" id="calBtn">Kalibre Et<span id="calbar"></span></button>
+  <button class="btn primary" id="shootBtn">Fotoğraf Çek</button>
+</footer>
+
+<div id="count"></div><div id="flash"></div>
+<div id="lightbox"><img alt=""></div>
+<div id="toast" class="glass"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const state = { norm:.5, colors:['#4b3ce6','#3282ff','#28d296'], ramp:['#ffdc3c','#8ad24a','#28d296','#3282ff','#4b3ce6'], spread:1, sim:false, connected:false };
+let ws, shooting = false;
+
+/* ---------- WebSocket ---------- */
+function connectWS() {
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/ui`);
+  ws.onmessage = e => { Object.assign(state, JSON.parse(e.data)); updateUI(); };
+  ws.onclose = () => { $('status').textContent = 'Sunucu bağlantısı yok'; $('dot').className = 'dot'; setTimeout(connectWS, 1500); };
+}
+const send = o => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
+
+function updateUI() {
+  const s = state, dot = $('dot');
+  if (s.calibrating) { $('status').textContent = `Kalibrasyon… %${Math.round(s.calib_progress*100)}`; dot.className = 'dot warn'; }
+  else if (s.sim) { $('status').textContent = 'Simülasyon modu'; dot.className = 'dot warn'; }
+  else if (s.connected) { $('status').textContent = 'ESP32 bağlı'; dot.className = 'dot ok'; }
+  else { $('status').textContent = 'ESP32 bekleniyor…'; dot.className = 'dot'; }
+  $('calbar').style.width = s.calibrating ? (s.calib_progress*100)+'%' : '0';
+  $('normTxt').textContent = s.norm.toFixed(2);
+  $('meterFill').style.width = (s.norm*100)+'%';
+  $('meterFill').style.background = s.colors[0];
+  $('rawTxt').textContent = s.connected ? `${s.raw} / ${s.filtered}` : '–';
+  $('baseTxt').textContent = s.baseline != null ? s.baseline.toFixed(0) : '–';
+}
+
+/* ---------- Simülasyon ---------- */
+function setSim(on) { $('simChk').checked = on; $('simSlider').disabled = !on; send({type:'mode', sim:on}); if (on) send({type:'sim', value:+$('simSlider').value}); }
+function setSlider(v) { v = Math.min(1, Math.max(0, v)); $('simSlider').value = v; send({type:'sim', value:v}); }
+$('simChk').onchange = e => setSim(e.target.checked);
+$('simSlider').oninput = e => send({type:'sim', value:+e.target.value});
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'SELECT') return;
+  if (e.key === 's' || e.key === 'S') setSim(!$('simChk').checked);
+  else if (e.key === 'ArrowUp' && $('simChk').checked) { e.preventDefault(); setSlider(+$('simSlider').value + .05); }
+  else if (e.key === 'ArrowDown' && $('simChk').checked) { e.preventDefault(); setSlider(+$('simSlider').value - .05); }
+  else if (e.code === 'Space') { e.preventDefault(); shoot(); }
+});
+$('calBtn').onclick = () => send({type:'calibrate'});
+
+/* ---------- Kamera ---------- */
+async function loadCameras(refresh=false) {
+  const r = await (await fetch('/api/cameras' + (refresh ? '?refresh=1' : ''))).json();
+  const sel = $('camSel'); sel.innerHTML = '';
+  r.cameras.forEach(c => sel.add(new Option(c.label, c.index)));
+  if (!r.cameras.length) sel.add(new Option('Kamera bulunamadı', ''));
+  if (r.current != null) sel.value = r.current;
+  $('video').src = '/video?t=' + Date.now();
+}
+$('camSel').onchange = async e => {
+  const res = await fetch('/api/camera', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({index:+e.target.value}) });
+  if (!res.ok) toast('Kamera açılamadı'); 
+  $('video').src = '/video?t=' + Date.now();
+};
+
+/* ---------- Fotoğraf çekimi ---------- */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function shoot() {
+  if (shooting) return; shooting = true; $('shootBtn').disabled = true;
+  const c = $('count'); c.style.display = 'flex';
+  for (let i = 3; i > 0; i--) { c.textContent = i; await sleep(1000); }
+  c.style.display = 'none';
+  $('flash').style.transition = 'none'; $('flash').style.opacity = .9;
+  requestAnimationFrame(() => { $('flash').style.transition = 'opacity .6s'; $('flash').style.opacity = 0; });
+  try {
+    const r = await fetch('/capture', { method:'POST' });
+    if (!r.ok) throw new Error();
+    toast('Fotoğraf kaydedildi ✓'); await loadGallery();
+  } catch { toast('Çekim başarısız'); }
+  shooting = false; $('shootBtn').disabled = false;
+}
+$('shootBtn').onclick = shoot;
+
+async function loadGallery() {
+  const r = await (await fetch('/api/captures')).json();
+  const g = $('gallery'); g.innerHTML = '';
+  r.files.forEach(u => { const i = new Image(); i.src = u; i.loading = 'lazy'; i.onclick = () => openBox(u); g.appendChild(i); });
+}
+function openBox(u) { $('lightbox').firstElementChild.src = u; $('lightbox').style.display = 'flex'; }
+$('lightbox').onclick = () => $('lightbox').style.display = 'none';
+function toast(t) { const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(el._t); el._t = setTimeout(() => el.style.display = 'none', 2500); }
+
+/* ---------- Canlı aura (önizleme): tam kare renk alanı + kişi bölgesinde yarı saydam delik ---------- */
+const cv = $('aura'), ctx = cv.getContext('2d');
+const hex = h => [1,3,5].map(i => parseInt(h.substr(i,2),16));
+const cur = { ramp: state.ramp.map(hex), spread: 1 };
+const rgb = (c, a=1) => `rgba(${c.map(Math.round).join(',')},${a})`;
+function ell(x, y, rx, ry, stops, mode) {
+  ctx.save(); ctx.globalCompositeOperation = mode; ctx.translate(x, y); ctx.scale(1, ry / rx);
+  const g = ctx.createRadialGradient(0,0,0,0,0,rx); stops.forEach(([o,c]) => g.addColorStop(o, c));
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0,0,rx,0,Math.PI*2); ctx.fill(); ctx.restore();
+}
+function frame(t) {
+  const W = cv.width = innerWidth >> 1, H = cv.height = innerHeight >> 1;
+  const tr = state.ramp.map(hex);
+  cur.ramp = cur.ramp.map((c,i) => c.map((v,k) => v + (tr[i][k]-v) * .06));
+  cur.spread += (state.spread - cur.spread) * .06;
+  const R = cur.ramp, sp = cur.spread * (1 + .03*Math.sin(t/1100));
+  const cx = W/2, cy = H*.42, rad = Math.max(W,H) * .75 * sp;
+
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = rgb(R[4]); ctx.fillRect(0,0,W,H);
+  // Baştan dışa kemer bantlar
+  ell(cx, cy, rad, rad*1.2, [[0,rgb(R[0])],[.25,rgb(R[1])],[.5,rgb(R[2])],[.75,rgb(R[3])],[1,rgb(R[4],0)]], 'source-over');
+  // Göğüs lekesi
+  ell(cx + Math.sin(t/2300)*W*.04, H*.98, H*.38*sp, H*.30*sp, [[0,rgb(R[1],.6)],[1,rgb(R[1],0)]], 'source-over');
+  // Işık sızıntıları
+  const lk = [[.30+.05*Math.sin(t/3100), .06, .16, .38],[.72+.05*Math.cos(t/2700), .04, .12, .28],[.46+.06*Math.sin(t/1900), .86, .09, .35]];
+  lk.forEach(([x,y,r,a]) => ell(W*x, H*y, W*r, W*r, [[0,`rgba(235,225,255,${a})`],[1,'rgba(235,225,255,0)']], 'lighter'));
+  // Kişi bölgesi: aura rengi yarı saydam kalsın, yüz görünsün
+  ell(cx, H*.40, H*.20, H*.26, [[0,'rgba(0,0,0,.72)'],[.7,'rgba(0,0,0,.55)'],[1,'rgba(0,0,0,0)']], 'destination-out');
+  ell(cx, H*1.02, Math.min(W*.34, H*.6), H*.34, [[0,'rgba(0,0,0,.6)'],[.7,'rgba(0,0,0,.4)'],[1,'rgba(0,0,0,0)']], 'destination-out');
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+connectWS(); loadCameras(); loadGallery();
+</script>
+</body>
+</html>

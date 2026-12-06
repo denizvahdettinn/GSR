@@ -1,0 +1,7 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+opencv-python>=4.9
+numpy>=1.26,<2.0
+# MediaPipe 'solutions' API'si için 0.10.x sürümü gerekir (Python 3.9-3.12).
+# Kurulamazsa uygulama otomatik olarak merkez odaklı maskeye geçer; bu satırı silebilirsiniz.
+mediapipe>=0.10.14,<0.10.22
